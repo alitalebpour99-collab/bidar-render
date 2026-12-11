@@ -180,3 +180,51 @@ test("a set Reel of words alone fails «object»; one with its thing on the scre
   plan.objects.push({ id: "mark", kind: "artifact", model: "dome", from: 0, to: plan.total / 2 + 30, at: [0, 0, 1000], w: 300, h: 360 });
   assert.ok(planChecks(plan, "سمرقند امروز کجاست؟").find((c) => c.id === "object")?.ok === true);
 });
+
+test("pre-flight (2026-12-11): the plan's checks run before the render, and a failing plan is refused for good there", async () => {
+  const { preflight } = await import("../gate.mjs");
+  assert.equal(preflight({ plan: goodPlan(), cover: "سمرقند امروز کجاست؟", log: () => {} }).ok, true);
+  const p = goodPlan();
+  p.boxes[1].minSize = 36;
+  assert.throws(
+    () => preflight({ plan: p, cover: "سمرقند امروز کجاست؟", log: () => {} }),
+    (e) => e instanceof FinalCheck && e.final === true && e.stage === "plan" && /ریزتر از حدِ خواندن/.test(e.message),
+  );
+  assert.equal(preflight({ plan: p, mode: "warn", log: () => {} }).ok, false);
+  assert.equal(preflight({ plan: p, mode: "off" }), null);
+  // the worker calls it between the composition and the render
+  const worker = fs.readFileSync(new URL("../worker.mjs", import.meta.url), "utf8");
+  assert.ok(worker.indexOf("preflight({") > 0 && worker.indexOf("preflight({") < worker.indexOf("await renderMedia("), "preflight before renderMedia");
+});
+
+test("a near-miss on the loudness is mended on the file once and judged again; any other failure is not mended", async () => {
+  const { REPAIR } = await import("../gate.mjs");
+  const ok = (id) => ({ id, ok: true, detail: "", fa: "" });
+  const bad = (id) => ({ id, ok: false, detail: "off", fa: "بلندیِ صدا اندازه نیست" });
+  let mended = 0;
+  let calls = 0;
+  const judge = () => (calls++ === 0 || mended === 0 ? { ok: false, checks: [ok("hook-words"), bad("loudness")] } : { ok: true, checks: [ok("hook-words"), ok("loudness")] });
+  const r = enforce({ plan: goodPlan(), file: "x.mp4", log: () => {}, judge, measure: () => ({ lufs: -15.6, tp: -1.4 }), repair: () => (mended += 1) });
+  assert.equal(r.ok, true);
+  assert.equal(mended, 1);
+  // far off: not a near-miss, not mended
+  mended = 0;
+  calls = 0;
+  assert.throws(() => enforce({ plan: goodPlan(), file: "x.mp4", log: () => {}, judge, measure: () => ({ lufs: -14 - REPAIR.lu - 1, tp: -1.4 }), repair: () => (mended += 1) }), FinalCheck);
+  assert.equal(mended, 0);
+  // a failure that is not the loudness: never mended, refused
+  const other = () => ({ ok: false, checks: [bad("loop"), bad("loudness")] });
+  assert.throws(() => enforce({ plan: goodPlan(), file: "x.mp4", log: () => {}, judge: other, measure: () => ({ lufs: -14.9, tp: -1.4 }), repair: () => (mended += 1) }), FinalCheck);
+  assert.equal(mended, 0);
+  // bounded: a mend that does not help is tried REPAIR.tries times, then refused
+  let n = 0;
+  const stubborn = () => ({ ok: false, checks: [bad("loudness")] });
+  assert.throws(() => enforce({ plan: goodPlan(), file: "x.mp4", log: () => {}, judge: stubborn, measure: () => ({ lufs: -15.5, tp: -1.4 }), repair: () => (n += 1) }), FinalCheck);
+  assert.equal(n, REPAIR.tries);
+});
+
+test("a final failure carries the renderer's version and the stage, so the site can park the episode until something changes", () => {
+  const worker = fs.readFileSync(new URL("../worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /final: true, \.\.\.\(VERSION \? \{ ver: VERSION \}/);
+  assert.match(worker, /stage: e\.stage/);
+});
