@@ -17,6 +17,7 @@ import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { finish } from "./finish.mjs";
+import { burnCover, coverToBurn } from "./burn.mjs";
 import { enforce } from "./gate.mjs";
 import { bookVoice, dropVoice, duckOf, voiceFiles } from "./voice.mjs";
 import { hasBed, score } from "./music.mjs";
@@ -129,6 +130,7 @@ async function render(job) {
   const publicDir = path.join(serve, "public");
   const video = path.resolve("out", `${job.name}.mp4`);
   const cover = path.resolve("out", `${job.name}.jpg`);
+  const designed = path.resolve("out", `${job.name}.designed.jpg`);
   const music = hasBed(job.format) ? `music-${job.name}.wav` : null;
   const chromiumOptions = { gl: GL };
   const timeoutInMilliseconds = 120_000;
@@ -180,6 +182,18 @@ async function render(job) {
       }
     };
     await renderMedia({ composition, serveUrl: serve, codec: "h264", videoBitrate: process.env.RENDER_VBR ?? "2300k", pixelFormat: "yuv420p", audioCodec: "aac", audioBitrate: "160k", inputProps, outputLocation: video, concurrency: CONCURRENCY, chromiumOptions, cancelSignal, timeoutInMilliseconds, onProgress });
+    // the site's designed cover over the first half second (burn.mjs): Instagram's cover is then this frame, not 1.8 s in
+    const { cover: burn, why } = coverToBurn(job, { loop: Boolean(composition.props.plan?.cycle) });
+    let coverAtMs = null;
+    if (burn) {
+      const still = await selectComposition({ serveUrl: serve, id: "designed-cover", inputProps: { svg: burn.svg }, chromiumOptions, timeoutInMilliseconds });
+      await renderStill({ composition: still, serveUrl: serve, output: designed, inputProps: { svg: burn.svg }, imageFormat: "jpeg", jpegQuality: 95, chromiumOptions, timeoutInMilliseconds, cancelSignal });
+      burnCover(video, designed, burn.frames);
+      // the bot's preview and the direct route's cover_url show the same picture Instagram will
+      fs.copyFileSync(designed, cover);
+      coverAtMs = burn.atMs;
+      step(`designed cover burned in (${burn.frames} frames)`);
+    } else step(`no designed cover burned: ${why}`);
     console.log(`Reel ${job.id}: ${finish(video, seconds, { loop: Boolean(composition.props.plan?.cycle) })}`);
     // the set style's gate: a Reel that fails it is not handed back (a FinalCheck: it would fail the same way again)
     if (composition.props.plan) {
@@ -192,7 +206,7 @@ async function render(job) {
     ]) {
       await call(`?id=${job.id}&file=${kind}`, { method: "POST", headers: { "content-type": type }, body: fs.readFileSync(file) });
     }
-    await call(`?id=${job.id}&done=1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ seconds }) });
+    await call(`?id=${job.id}&done=1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(coverAtMs === null ? { seconds } : { seconds, coverAtMs }) });
     state.rendered += 1;
     console.log(`Reel ${job.id} (${job.format}): ${seconds.toFixed(1)} s of video, ${(fs.statSync(video).size / 1e6).toFixed(1)} MB, rendered and handed back in ${Math.round((Date.now() - t0) / 1000)} s`);
     return true;
@@ -208,7 +222,7 @@ async function render(job) {
   } finally {
     clearInterval(watch);
     clearTimeout(tooLong);
-    for (const file of [video, cover, ...(music ? [path.join(publicDir, music)] : [])]) fs.rmSync(file, { force: true });
+    for (const file of [video, cover, designed, ...(music ? [path.join(publicDir, music)] : [])]) fs.rmSync(file, { force: true });
     dropVoice(publicDir, job.name);
   }
 }

@@ -275,6 +275,14 @@ Body: the JPEG tile (`content-type: image/jpeg`), at most 6 MB, starting `FF D8`
 Body: `{"seconds": 34.2}`, the video's length. The site checks that the video
 and the cover are both in, sets the post `ready`, and shows it to the owner.
 
+Since 11 Dec 2026 the worker also burns the job's `designedCover` (the site's
+SVG, bidar `lib/social/cover.ts`) over the first `holdMs` of the Reel (15
+frames for 500 ms; `burn.mjs`, composition `designed-cover`), uploads the same
+picture as `cover`, and adds `"coverAtMs": <atMs>` (250) to this body. Buffer's
+`thumbnailOffset` then takes Instagram's cover from that frame instead of the
+1.8 s fallback. A seamless loop, or a job without a usable design, is not burned
+and sends no `coverAtMs`.
+
 ## `POST /api/social/work?id=<id>&failed=1`
 
 Body: `{"error": "<first line of the error, at most 240 characters>"}`. The

@@ -23,6 +23,7 @@ import { Book } from "./Book";
 import { Borders } from "./Borders";
 import { City } from "./City";
 import { Cover } from "./Cover";
+import { DesignedCover, type DesignedCoverProps } from "./DesignedCover";
 import { Figure } from "./Figure";
 import { Flag } from "./Flag";
 import { Myth } from "./Myth";
@@ -137,6 +138,8 @@ export const Root: React.FC = () => (
     <Composition id="loop" component={SetOnly} {...frame} durationInFrames={360} defaultProps={as<object>(loopSample)} calculateMetadata={loopMeta as never} />
     <Composition id="sweep" component={Sweep} {...frame} durationInFrames={1800} defaultProps={as<SweepProps>(sweepSample)} calculateMetadata={(x: { props: SweepProps }) => timed(x)} />
     <Composition id="cover" component={CoverAny} {...frame} durationInFrames={1} defaultProps={as<CoverProps>(coverSample)} calculateMetadata={coverMeta as never} />
+    {/* the site's designed cover (bidar lib/social/cover.ts): one still, burned into the first frames of the Reel by the worker (burn.mjs) */}
+    <Composition id="designed-cover" component={DesignedCover} {...frame} durationInFrames={1} defaultProps={as<DesignedCoverProps>({ svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1080\" height=\"1920\"></svg>" })} />
     {/* the Story that follows a Reel onto the page (ported from Divan's), and the carousel: one picture per frame, saved as stills (worker.mjs) */}
     <Composition id="story" component={Story} {...frame} durationInFrames={storyDuration()} defaultProps={as<StoryProps>(storySample)} />
     <Composition id="cards" component={Cards} width={CARD_W} height={CARD_H} fps={30} durationInFrames={4} defaultProps={as<CardsProps>(cardsSample)} calculateMetadata={({ props }: { props: CardsProps }) => ({ durationInFrames: cardsLength(props) })} />
