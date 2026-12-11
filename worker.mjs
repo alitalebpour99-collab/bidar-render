@@ -16,9 +16,9 @@ import os from "node:os";
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
-import { finish } from "./finish.mjs";
+import { finish, level } from "./finish.mjs";
 import { burnCover, coverToBurn } from "./burn.mjs";
-import { enforce } from "./gate.mjs";
+import { enforce, preflight } from "./gate.mjs";
 import { bookVoice, dropVoice, duckOf, voiceFiles } from "./voice.mjs";
 import { hasBed, score } from "./music.mjs";
 
@@ -36,6 +36,22 @@ const ABORT_FREE_MB = Number(process.env.ABORT_FREE_MB) || 450;
 const HOLD_UNTIL = Date.parse(process.env.HOLD_UNTIL ?? "") || 0;
 // the set style's switches (README «The set style»): the old look, the badge
 const SWITCHES = { ...(process.env.BIDAR_STYLE ? { style: process.env.BIDAR_STYLE } : {}), ...(process.env.BIDAR_BADGE === "off" ? { badge: false } : {}) };
+
+/**
+ * The renderer's version (the commit it runs), sent with a final failure: the site parks a refused episode until its
+ * input or this version changes, so the same input is never made again for nothing (bidar lib/social/parked.ts).
+ */
+const VERSION = (() => {
+  const given = String(process.env.RENDER_VERSION ?? process.env.SOURCE_COMMIT ?? "").trim();
+  if (given) return given.slice(0, 40);
+  try {
+    const head = fs.readFileSync(".git/HEAD", "utf8").trim();
+    const ref = /^ref: (.+)$/.exec(head)?.[1];
+    return (ref ? fs.readFileSync(path.join(".git", ref), "utf8").trim() : head).slice(0, 40);
+  } catch {
+    return "";
+  }
+})();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const state = { rendered: 0, failed: 0 };
@@ -173,6 +189,12 @@ async function render(job) {
     const inputProps = { ...job.props, ...SWITCHES, voiceIn, ...(music ? { music } : {}) };
     const composition = await selectComposition({ serveUrl: serve, id: job.format, inputProps, chromiumOptions, timeoutInMilliseconds });
     step(`${composition.durationInFrames} frames`);
+    // the gate's checks that need only the plan, BEFORE the render (gate.mjs preflight): a Reel that would be refused
+    // anyway is refused now, without minutes of drawing
+    if (composition.props.plan) {
+      preflight({ plan: composition.props.plan, cover: String(job.cover?.big ?? job.cover?.title ?? "") });
+      step("preflight passed");
+    }
     let tenth = 0;
     const onProgress = ({ renderedFrames }) => {
       const now = Math.floor((renderedFrames / composition.durationInFrames) * 10);
@@ -197,7 +219,8 @@ async function render(job) {
     console.log(`Reel ${job.id}: ${finish(video, seconds, { loop: Boolean(composition.props.plan?.cycle) })}`);
     // the set style's gate: a Reel that fails it is not handed back (a FinalCheck: it would fail the same way again)
     if (composition.props.plan) {
-      const result = enforce({ plan: composition.props.plan, file: video, cover: String(job.cover?.big ?? job.cover?.title ?? "") });
+      const loop = Boolean(composition.props.plan?.cycle);
+      const result = enforce({ plan: composition.props.plan, file: video, cover: String(job.cover?.big ?? job.cover?.title ?? ""), repair: () => level(video, loop ? { exact: seconds } : {}) });
       step(result?.ok ? "gate passed" : "gate reported");
     }
     for (const [kind, file, type] of [
@@ -217,7 +240,7 @@ async function render(job) {
     // a check of the finished file (finish.mjs FinalCheck) would fail the same way again: it says so (docs/contract.md, `final`), and its reason holds no content
     const final = !gaveUp && !slow && Boolean(e?.final);
     console.log(`Reel ${job.id} (${job.format}): failed after ${Math.round((Date.now() - t0) / 1000)} s${final ? `, for good: ${reason}` : ""}`);
-    await call(`?id=${job.id}&failed=1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ error: reason, ...(final ? { final: true } : {}) }) }).catch(() => undefined);
+    await call(`?id=${job.id}&failed=1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ error: reason, ...(final ? { final: true, ...(VERSION ? { ver: VERSION } : {}), ...(e?.stage ? { stage: e.stage } : {}) } : {}) }) }).catch(() => undefined);
     return false;
   } finally {
     clearInterval(watch);
@@ -233,14 +256,14 @@ async function pass() {
   if (Date.now() < HOLD_UNTIL) return taken;
   for (;;) {
     // a look first: it costs the site nothing and claims nothing
-    const { waiting } = await call(`?peek=1&can=${encodeURIComponent(CAN)}`);
+    const { waiting } = await call(`?peek=1&can=${encodeURIComponent(CAN)}${VERSION ? `&ver=${encodeURIComponent(VERSION)}` : ""}`);
     if (!waiting) return taken;
     const mb = freeMb();
     if (mb !== null && mb < START_FREE_MB) {
       console.log(`only ${Math.round(mb)} MB of memory is free; the Reel waits for the next look`);
       return taken;
     }
-    const { jobs } = await call(`?max=1&can=${encodeURIComponent(CAN)}`);
+    const { jobs } = await call(`?max=1&can=${encodeURIComponent(CAN)}${VERSION ? `&ver=${encodeURIComponent(VERSION)}` : ""}`);
     if (!jobs?.length) return taken;
     const ok = await render(jobs[0]);
     taken += 1;

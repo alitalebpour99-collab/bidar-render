@@ -303,6 +303,15 @@ Since the set style (README «The set style»), a set Reel («حدس بزن»,
 failure, its `error` the failed checks in plain Persian, with no content:
 «این ویدیو از بازبینیِ پیش از ارسال رد شد: جملهٔ قلابِ اول ۸ واژه است (حداکثر ۷)؛ …».
 
+Since 2026-12-11 («check before you make») the checks the gate judges on the
+plan alone run **before the render** (`gate.mjs` `preflight`, between the
+composition and `renderMedia`): a plan that fails is refused for good without a
+frame drawn, with the same Persian verdict. A final failure also carries
+`"ver"` (the renderer's commit, when known) and `"stage"` (`"plan"` when the
+pre-flight refused it), so the site can park the episode until its input or the
+renderer changes. A near-miss of the loudness alone (within 2.5 LU) is levelled
+once more on the finished file and judged again; no rule is loosened.
+
 ### What the set style reads beyond the props above
 
 - `cover.big`: three or four big words for the tile (the gate's `cover`

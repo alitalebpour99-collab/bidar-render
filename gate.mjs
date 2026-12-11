@@ -334,10 +334,52 @@ export function verdict(result) {
   return failed.length ? `این ویدیو از بازبینیِ پیش از ارسال رد شد: ${failed.map((c) => c.fa).join("؛ ")}.` : "";
 }
 
-/** Runs the gate as the switch says; throws a FinalCheck when it fails and the switch is on. */
-export function enforce({ plan, file, cover, mode = process.env.BIDAR_GATE ?? "on", log = console.log }) {
+/**
+ * The gate's pre-flight (the owner's rule of 2026-12-11, «check before you make»): every check that is judged on
+ * the plan alone (the texts, their sizes and places, the camera's events, the length, the sources, the badge, the
+ * tile's words) runs on the composition's plan BEFORE a single frame is drawn. A Reel that fails here is failed
+ * for good without the render (minutes of a headless Chrome on the shared server). Throws a FinalCheck when it
+ * fails and the switch is on; the same Persian verdict as the whole gate.
+ */
+export function preflight({ plan, cover, mode = process.env.BIDAR_GATE ?? "on", log = console.log }) {
   if (mode === "off" || !plan) return null;
-  const result = gate({ plan, file, cover });
+  const checks = planChecks(plan, cover);
+  const result = { ok: checks.every((c) => c.ok), checks };
+  for (const c of checks) if (!c.ok) log(`preflight FAIL ${c.id}: ${c.detail}`);
+  log(`preflight ${result.ok ? "passed" : "failed"}: ${checks.length} plan checks before the render`);
+  if (!result.ok && mode !== "warn") {
+    const e = new FinalCheck(verdict(result));
+    e.stage = "plan";
+    throw e;
+  }
+  return result;
+}
+
+/**
+ * The near-misses of the measured checks that are mended on the finished file, without drawing it again and never
+ * by loosening a rule: the loudness (levelled once more; a two-pass loudnorm can land a little off on a short or
+ * quiet mix). Only when it is the sole failure and within REPAIR.lu of the target, and at most REPAIR.tries times.
+ */
+export const REPAIR = { ids: new Set(["loudness"]), lu: 2.5, tries: 1 };
+export function repairable(result, file, measure = loudness) {
+  const failed = result.checks.filter((c) => !c.ok);
+  if (!failed.length || !failed.every((c) => REPAIR.ids.has(c.id))) return false;
+  const loud = measure(file);
+  return Number.isFinite(loud.lufs) && Math.abs(loud.lufs - TARGET.lufs) <= REPAIR.lu;
+}
+
+/**
+ * Runs the gate as the switch says; throws a FinalCheck when it fails and the switch is on. `repair` (optional) mends
+ * a near-miss on the file (see REPAIR); the gate is then judged again on the mended file, a bounded number of times.
+ */
+export function enforce({ plan, file, cover, mode = process.env.BIDAR_GATE ?? "on", log = console.log, repair = null, judge = gate, measure = loudness }) {
+  if (mode === "off" || !plan) return null;
+  let result = judge({ plan, file, cover });
+  for (let n = 0; repair && file && n < REPAIR.tries && !result.ok && repairable(result, file, measure); n += 1) {
+    log(`gate near-miss (${result.checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`).join("; ")}): mended on the file, judged again`);
+    repair();
+    result = judge({ plan, file, cover });
+  }
   for (const c of result.checks) log(`gate ${c.ok ? "pass" : "FAIL"} ${c.id}: ${c.detail}`);
   if (!result.ok && mode !== "warn") throw new FinalCheck(verdict(result));
   return result;
