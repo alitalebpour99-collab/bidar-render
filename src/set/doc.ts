@@ -22,6 +22,7 @@
 // Pure numbers and measured text, as plans.ts; Hall.tsx draws them, gate.mjs
 // checks them (with `stamp` and `cta`, which these two must pass).
 import { faDigits, noDot } from "../kit";
+import { ERAS } from "../geo";
 import type { Timeline } from "../props";
 import { fit, fitOne, linesHeight } from "./fit";
 import { badgeCue, badgeFrom } from "./badge-sound";
@@ -274,7 +275,10 @@ export function planFrontier(p: FrontierSite, tl: Timeline, opts: { badge: boole
   const mapTop = rowAt(250);
   const mapH = 860;
   const mapW = 900;
-  const stops: MapStop[] = [...frames.map((f) => ({ from: beat(tl, f.id).from, geometry: f.geometry, ...(f.peak ? { peak: f.peak } : {}), ...(f.capital ? { capital: f.capital } : {}) })), { from: todayB.from, geometry: p.today.geometry, today: true }];
+  // a historical extent keeps its hard line only with a cited source (written small on the map); otherwise a soft area
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const eraSource = (f: any): string | undefined => f.source ?? ERAS[f.era ?? f.id]?.source;
+  const stops: MapStop[] = [...frames.map((f) => ({ from: beat(tl, f.id).from, geometry: f.geometry, ...(f.peak ? { peak: f.peak } : {}), ...(f.capital ? { capital: f.capital } : {}), ...(eraSource(f) ? { source: eraSource(f) } : {}) })), { from: todayB.from, geometry: p.today.geometry, today: true }];
   objects.push({ id: "map", kind: "map", at: [SX, mapTop + mapH / 2, Z0 + 30], w: mapW, h: mapH, from: 0, to: T + 60, enter: "none", map: { stops, today: p.today.geometry, zoom: Math.max(30, Math.min(90, first.from - 4)) } });
   // the label overlaps the map's lower edge a little, as a museum label is pinned to its board
   const slabTop = mapTop + mapH - 70;

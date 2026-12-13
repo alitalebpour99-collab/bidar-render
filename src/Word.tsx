@@ -8,7 +8,7 @@ import React, { useMemo } from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { loadFont as loadSerif } from "@remotion/google-fonts/NotoSerif";
 import { loadFont as loadAvestan } from "@remotion/google-fonts/NotoSansAvestan";
-import { BORDERS, GRATICULE, LAND, draw, mix, type View } from "./geo";
+import { GRATICULE, draw, mix, type View } from "./geo";
 import { DESIGN_BOTTOM, DESIGN_TOP, FPS, Mark, RAIL, SIDE, Sfx, SourceLine, VAZIR, W, clamped, during, ease, fade, glide, grow, leave, rise, slam } from "./kit";
 import type { WordProps, WordStop } from "./props";
 import { Captions, Stage, beatAt } from "./Safe";
@@ -84,8 +84,10 @@ const Ground: React.FC<{ p: WordProps }> = ({ p }) => {
           <circle key={i} cx={s.x} cy={s.y} r={s.r} fill={NIGHT.ink} opacity={0.12 + 0.12 * Math.sin(frame / 18 + s.ph)} />
         ))}
         <path d={m.d(GRATICULE)} fill="none" stroke="rgba(95,224,207,.06)" strokeWidth="1.2" />
-        <path d={m.d(LAND)} fill={NIGHT.land} stroke="rgba(95,224,207,.32)" strokeWidth="1.5" />
-        <path d={m.d(BORDERS)} fill="none" stroke="rgba(233,246,244,.08)" strokeWidth="1.1" />
+        <path d={m.d(m.base.land)} fill={NIGHT.land} stroke="rgba(95,224,207,.32)" strokeWidth="1.5" />
+        <path d={m.d(m.base.borders)} fill="none" stroke="rgba(233,246,244,.08)" strokeWidth="1.1" />
+          <path d={m.d(m.base.lakes)} fill="rgba(4,10,24,.55)" stroke="rgba(237,241,247,.14)" strokeWidth={1} />
+          {m.base.rivers ? <path d={m.d(m.base.rivers)} fill="none" stroke="rgba(120,190,230,.22)" strokeWidth={1.2} /> : null}
         {/* the trail: each hop draws as the camera flies it, then stays */}
         {legs.slice(1).map((l, i) => {
           if (frame < l.at) return null;

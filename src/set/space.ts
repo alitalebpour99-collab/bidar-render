@@ -216,7 +216,7 @@ export type Model = "cylinder" | "coin" | "column" | "tablet" | "ziggurat" | "bo
 /** A coin's face: a fire altar (Sasanian), an anchor (Seleucid), a bow (Parthian), a sun (Qajar, Pahlavi), a line of script (Afsharid). */
 export type Emblem = "altar" | "anchor" | "bow" | "sun" | "script";
 /** One extent of a map board, on it from frame `from`: `today` is drawn in gold, `peak` (a short-lived peak) in coral. */
-export type MapStop = { from: number; geometry: unknown; peak?: unknown; today?: boolean; capital?: [number, number] };
+export type MapStop = { from: number; geometry: unknown; peak?: unknown; today?: boolean; capital?: [number, number]; /** the scholarly source of a historical extent; without one it is drawn as a soft area, never a hard line */ source?: string };
 /** A map board: its extents in order, today's outline (the faint reference), and the hook's zoom (out and back in over `zoom` frames from frame 0). */
 export type MapSpec = { stops: MapStop[]; today: unknown; zoom: number };
 

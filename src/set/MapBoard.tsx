@@ -8,7 +8,7 @@
 // are on the slabs, measured (plans), where the gate can check them.
 import React from "react";
 import { interpolate } from "remotion";
-import { BORDERS, GRATICULE, IRAN, LAND, draw, fit, mix, push, type View } from "../geo";
+import { GRATICULE, IRAN, draw, fit, mix, push, type View } from "../geo";
 import { clamped, ease, easeInOut } from "../kit";
 import type { MapSpec, MapStop } from "./space";
 import { ACCENT, NAVY } from "./space";
@@ -68,14 +68,16 @@ export const MapBoard: React.FC<{ id: string; w: number; h: number; map: MapSpec
             </filter>
           </defs>
           <path d={m.d(GRATICULE)} fill="none" stroke="rgba(237,241,247,.06)" strokeWidth={1.2} />
-          <path d={m.d(LAND)} fill={LANDC} stroke="rgba(237,241,247,.18)" strokeWidth={1.2} />
-          <path d={m.d(BORDERS)} fill="none" stroke="rgba(237,241,247,.10)" strokeWidth={1.2} />
+          <path d={m.d(m.base.land)} fill={LANDC} stroke="rgba(237,241,247,.18)" strokeWidth={1.2} />
+          <path d={m.d(m.base.borders)} fill="none" stroke="rgba(237,241,247,.10)" strokeWidth={1.2} />
+          <path d={m.d(m.base.lakes)} fill="rgba(4,10,24,.55)" stroke="rgba(237,241,247,.14)" strokeWidth={1} />
+          {m.base.rivers ? <path d={m.d(m.base.rivers)} fill="none" stroke="rgba(120,190,230,.22)" strokeWidth={1.2} /> : null}
           {before && !before.today && ghost > 0 ? <path d={m.d(feat(before.geometry))} fill="none" stroke={ACCENT.turq} strokeWidth={3} strokeDasharray="12 10" opacity={ghost} /> : null}
           {!s.today ? (
             <g clipPath={`url(#${id}rv)`}>
               <path d={m.d(feat(s.geometry))} fill="rgba(46,196,182,.36)" />
               <path d={m.d(feat(s.geometry))} fill="none" stroke={ACCENT.turq} strokeWidth={12} opacity={0.5} filter={`url(#${id}gl)`} />
-              <path d={m.d(feat(s.geometry))} fill="none" stroke={ACCENT.turq} strokeWidth={4} strokeLinejoin="round" />
+              {s.source ? <path d={m.d(feat(s.geometry))} fill="none" stroke={ACCENT.turq} strokeWidth={4} strokeLinejoin="round" /> : null}
               {s.peak && peakIn > 0 ? (
                 <g opacity={peakIn}>
                   <path d={m.d(feat(s.peak))} fill="rgba(255,138,101,.32)" />
@@ -100,6 +102,9 @@ export const MapBoard: React.FC<{ id: string; w: number; h: number; map: MapSpec
             </g>
           ) : null}
         </svg>
+        {!s.today && s.source ? (
+          <div style={{ position: "absolute", left: 18, right: 18, bottom: 12, fontFamily: "Vazirmatn", fontSize: 17, lineHeight: 1.25, color: "rgba(237,241,247,.62)", direction: "ltr", textAlign: "left" }}>{s.source}</div>
+        ) : null}
         {/* light from above on the glass */}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,0) 30%)" }} />
       </div>

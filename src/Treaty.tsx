@@ -12,8 +12,7 @@
 import React, { useMemo } from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { geoGraticule, geoMercator, geoPath, type GeoPermissibleObjects } from "d3-geo";
-import { feature } from "topojson-client";
-import topoJson from "./data/countries-110m.json";
+import { COUNTRIES, IRAN } from "./geo";
 import { NASKH } from "./Book";
 import { CONFIDENCE } from "./Myth";
 import { DESIGN_TOP, FPS, Mark, SIDE, Sfx, SourceLine, VAZIR, W, clamped, ease, fade, glide, grow, leave, rise, seriesLine, shake, slam } from "./kit";
@@ -39,12 +38,9 @@ export const ARCH = {
 };
 
 // ---------- the light map ----------
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const topo = topoJson as any;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const WORLD = (feature(topo, topo.objects.countries) as any).features as any[];
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const IRAN_TODAY = WORLD.find((f: any) => f.properties?.name === "Iran");
+// Natural Earth 1:10m admin-0 countries of the region (public domain; Ali, 13 Dec 2026: accurate maps).
+const WORLD = COUNTRIES;
+const IRAN_TODAY = IRAN;
 
 /** The countries whose box meets the region of the losses (the Caucasus, Central Asia, the Gulf): the rest of the world is never drawn. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
