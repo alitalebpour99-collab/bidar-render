@@ -5,7 +5,7 @@
 // stamp «گسترهٔ تقریبی» on every past line. The map moves from the first frame.
 import React, { useMemo } from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
-import { BORDERS, GRATICULE, IRAN, LAND, draw, fit, mix, push, shapeOf, type View } from "./geo";
+import { GRATICULE, IRAN, draw, fit, mix, push, shapeOf, type View } from "./geo";
 import { DESIGN_BOTTOM, DESIGN_TOP, FPS, Mark, RAIL, SIDE, Sfx, SourceLine, VAZIR, W, clamped, during, ease, fade, glide, grow, leave, rise, seriesLine, shake, slam } from "./kit";
 import type { BordersProps, BordersStop } from "./props";
 import { Captions, Stage, beatAt, beatNow } from "./Safe";
@@ -83,8 +83,10 @@ const Ground: React.FC<{ p: BordersProps; list: Shot[] }> = ({ p, list }) => {
           })}
         </defs>
         <path d={m.d(GRATICULE)} fill="none" stroke="rgba(237,241,247,.05)" strokeWidth="1.2" />
-        <path d={m.d(LAND)} fill={LAPIS.land} stroke="rgba(237,241,247,.16)" strokeWidth="1.2" />
-        <path d={m.d(BORDERS)} fill="none" stroke="rgba(237,241,247,.10)" strokeWidth="1.2" />
+        <path d={m.d(m.base.land)} fill={LAPIS.land} stroke="rgba(237,241,247,.16)" strokeWidth="1.2" />
+        <path d={m.d(m.base.borders)} fill="none" stroke="rgba(237,241,247,.10)" strokeWidth="1.2" />
+          <path d={m.d(m.base.lakes)} fill="rgba(4,10,24,.55)" stroke="rgba(237,241,247,.14)" strokeWidth={1} />
+          {m.base.rivers ? <path d={m.d(m.base.rivers)} fill="none" stroke="rgba(120,190,230,.22)" strokeWidth={1.2} /> : null}
         {stops.map((s, i) => {
           if (s.era === "today") return null;
           const { from, to } = beatAt(tl, s.at);

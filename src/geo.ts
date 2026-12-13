@@ -1,23 +1,36 @@
-// The maps: Bidar's own base map (Natural Earth 1:110m, public/data/countries-110m.json
-// of the site) and its period extents (public/data/iran-eras.json, from
-// Cliopatria, Seshat, CC BY 4.0, simplified), copied into src/data/.
-// A view is a Mercator camera: a centre and a scale, eased between beats.
+// The maps: Bidar's accurate base map (Ali, 13 Dec 2026): Natural Earth 1:50m for wide shots (whole world,
+// src/data/ne-50m.json) and 1:10m for close ones (the region 18–80E 5–50N with every Gulf island, Lake Urmia,
+// the rivers, src/data/ne-10m.json), both public domain, built by geo/build-ne.py; modern borders only from NE
+// admin-0. Period extents: public/data/iran-eras.json (Cliopatria, Seshat, CC BY 4.0, simplified) — drawn as soft
+// areas with their source on screen, never as a modern hard line. A view is a Mercator camera: a centre and a scale.
 import { geoArea, geoGraticule, geoMercator, geoPath, type GeoPermissibleObjects } from "d3-geo";
-import { feature, mesh } from "topojson-client";
-import topoJson from "./data/countries-110m.json";
+import ne50Json from "./data/ne-50m.json";
+import ne10Json from "./data/ne-10m.json";
 import erasJson from "./data/iran-eras.json";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const topo = topoJson as any;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const ERAS = erasJson as any as Record<string, { year: string; names: string[]; geometry: any }>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const countries = (feature(topo, topo.objects.countries) as any).features as any[];
+const NE50 = ne50Json as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const LAND = feature(topo, topo.objects.land) as any;
-export const BORDERS = mesh(topo, topo.objects.countries, (a: unknown, b: unknown) => a !== b);
-export const IRAN = countries.find((f) => f.properties?.name === "Iran");
+const NE10 = ne10Json as any;
+/** The wide (1:50m) layers; kept under the old names for wide views. */
+export const LAND = NE50.land;
+export const BORDERS = NE50.borders;
+export const IRAN = NE10.iran;
 export const GRATICULE = geoGraticule().step([5, 5])();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const COUNTRIES = NE10.countries as any[];
+
+/** Detail by zoom: 1:10m once a degree is 60 px or more on screen (and the view is inside the 10m box), else 1:50m. */
+export const CLOSE_PX_PER_DEG = 60;
+export function baseFor(v: { lon: number; lat: number; scale: number }) {
+  const pxPerDeg = (v.scale * Math.PI) / 180;
+  const inside = v.lon > 26 && v.lon < 72 && v.lat > 12 && v.lat < 44;
+  const close = pxPerDeg >= CLOSE_PX_PER_DEG && inside;
+  const ne = close ? NE10 : NE50;
+  return { res: close ? "10m" : "50m", land: ne.land, lakes: ne.lakes, borders: ne.borders, rivers: close ? NE10.rivers : null };
+}
 
 export type View = { lon: number; lat: number; scale: number };
 
@@ -47,7 +60,7 @@ export const shapeOf = (era: string) => (era === "today" ? IRAN : ERAS[era] ? { 
 export function draw(v: View, cx: number, cy: number) {
   const p = projection(v, cx, cy);
   const path = geoPath(p);
-  return { d: (o: GeoPermissibleObjects) => path(o as GeoPermissibleObjects) ?? "", at: (lon: number, lat: number) => (p([lon, lat]) as [number, number]) ?? [0, 0], p };
+  return { d: (o: GeoPermissibleObjects) => path(o as GeoPermissibleObjects) ?? "", at: (lon: number, lat: number) => (p([lon, lat]) as [number, number]) ?? [0, 0], p, base: baseFor(v) };
 }
 
 /** The area of a shape in square kilometres (for checks; the Reels do not print it). */

@@ -1,5 +1,5 @@
 // The files the compositions draw on are copies of Bidar's own:
-// public/data/iran-eras.json (period extents), public/data/countries-110m.json
+// public/data/iran-eras.json (period extents); the base map is src/data/ne-{10m,50m}.json (geo/build-ne.py)
 // (Natural Earth), and the flags of /iran/flags (public/flags/flag_*.svg),
 // split here into their layers in the file's order (src/data/flags.json: the
 // field, the stripes, the emblem), so «پرچم‌های ایران» can build each flag
@@ -109,7 +109,7 @@ function main() {
       console.log(`${name} written`);
     }
   };
-  for (const name of ["iran-eras.json", "countries-110m.json"]) put(name, fs.readFileSync(path.join(repo, "public/data", name), "utf8"));
+  for (const name of ["iran-eras.json"]) put(name, fs.readFileSync(path.join(repo, "public/data", name), "utf8"));
   const dir = path.join(repo, "public/flags");
   const flags = {};
   for (const file of fs.readdirSync(dir).filter((f) => /^flag_\d\d_[a-z_]+\.svg$/.test(f) && !FLAG_OUT.has(f)).sort()) flags[file] = splitFlag(fs.readFileSync(path.join(dir, file), "utf8"));
