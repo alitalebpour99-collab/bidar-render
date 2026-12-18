@@ -306,7 +306,7 @@ export function seamChecks(file, { seconds } = {}) {
 }
 
 /** The checks measured on the finished file (and, for a loop, its seam). */
-export function fileChecks(file, plan) {
+export function fileChecks(file, plan, { loop: filmLoop = null } = {}) {
   const out = [];
   const add = (id, ok, detail, faText) => out.push({ id, ok, detail, fa: faText });
   const early = freezes(file, { min: 0.8, until: 1.6 });
@@ -314,8 +314,12 @@ export function fileChecks(file, plan) {
   add("hook-motion", !early.length && moved < 0.985, `first 1.5 s: ${early.length} frozen stretch(es); frame 0 against 1.2 s SSIM ${moved.toFixed(3)}`, "تصویر در ثانیهٔ اول ثابت است");
   const frozen = freezes(file);
   add("still", !frozen.length, frozen.length ? `frozen: ${frozen.map(([s, d]) => `${s.toFixed(1)} s for ${Number.isFinite(d) ? d.toFixed(1) : "to the end"}`).join(", ")}` : "no 2.5 s of frozen picture", "بیش از ۲٫۵ ثانیه تصویر ثابت مانده است");
-  const loop = likeness(file, 0, "last");
-  add("loop", loop >= 0.9, `first and last frame SSIM ${loop.toFixed(3)} (0.90 or more)`, "فریمِ آخر به فریمِ اول نمی‌خورد");
+  // A designed cover burned over the first frames (burn.mjs) is not the film's first frame: the worker measures the
+  // loop on the film before the burn and hands the figure in. Measured on the burned file, every Reel with a cover
+  // failed here (Reels 44, 45 and 46, 15–18 Dec 2026: the cover against the last frame, SSIM 0.42).
+  const measured = Number.isFinite(filmLoop);
+  const loop = measured ? filmLoop : likeness(file, 0, "last");
+  add("loop", loop >= 0.9, `first and last frame SSIM ${loop.toFixed(3)} (0.90 or more)${measured ? ", measured before the cover was burned in" : ""}`, "فریمِ آخر به فریمِ اول نمی‌خورد");
   const loud = loudness(file);
   add("loudness", Math.abs(loud.lufs - TARGET.lufs) <= TARGET.tolerance && loud.tp <= TARGET.tp, `${loud.lufs.toFixed(1)} LUFS, true peak ${loud.tp.toFixed(1)} dBTP`, "بلندیِ صدا اندازه نیست");
   if (plan?.cycle) out.push(...seamChecks(file, { seconds: plan.total / FPS }));
@@ -323,8 +327,8 @@ export function fileChecks(file, plan) {
 }
 
 /** The whole gate for a set Reel. Returns {ok, checks}; writes nothing. */
-export function gate({ plan, file, cover }) {
-  const checks = [...planChecks(plan, cover), ...(file ? fileChecks(file, plan) : [])];
+export function gate({ plan, file, cover, loop = null }) {
+  const checks = [...planChecks(plan, cover), ...(file ? fileChecks(file, plan, { loop }) : [])];
   return { ok: checks.every((c) => c.ok), checks };
 }
 
@@ -372,13 +376,13 @@ export function repairable(result, file, measure = loudness) {
  * Runs the gate as the switch says; throws a FinalCheck when it fails and the switch is on. `repair` (optional) mends
  * a near-miss on the file (see REPAIR); the gate is then judged again on the mended file, a bounded number of times.
  */
-export function enforce({ plan, file, cover, mode = process.env.BIDAR_GATE ?? "on", log = console.log, repair = null, judge = gate, measure = loudness }) {
+export function enforce({ plan, file, cover, loop = null, mode = process.env.BIDAR_GATE ?? "on", log = console.log, repair = null, judge = gate, measure = loudness }) {
   if (mode === "off" || !plan) return null;
-  let result = judge({ plan, file, cover });
+  let result = judge({ plan, file, cover, loop });
   for (let n = 0; repair && file && n < REPAIR.tries && !result.ok && repairable(result, file, measure); n += 1) {
     log(`gate near-miss (${result.checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`).join("; ")}): mended on the file, judged again`);
     repair();
-    result = judge({ plan, file, cover });
+    result = judge({ plan, file, cover, loop });
   }
   for (const c of result.checks) log(`gate ${c.ok ? "pass" : "FAIL"} ${c.id}: ${c.detail}`);
   if (!result.ok && mode !== "warn") throw new FinalCheck(verdict(result));

@@ -18,7 +18,7 @@ import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { finish, level } from "./finish.mjs";
 import { burnCover, coverToBurn } from "./burn.mjs";
-import { enforce, preflight } from "./gate.mjs";
+import { enforce, likeness, preflight } from "./gate.mjs";
 import { bookVoice, dropVoice, duckOf, voiceFiles } from "./voice.mjs";
 import { hasBed, score } from "./music.mjs";
 
@@ -207,6 +207,8 @@ async function render(job) {
     // the site's designed cover over the first half second (burn.mjs): Instagram's cover is then this frame, not 1.8 s in
     const { cover: burn, why } = coverToBurn(job, { loop: Boolean(composition.props.plan?.cycle) });
     let coverAtMs = null;
+    // the film's own loop, read before the cover hides its first frames (gate.mjs «loop»)
+    const filmLoop = burn && composition.props.plan ? likeness(video, 0, "last") : null;
     if (burn) {
       const still = await selectComposition({ serveUrl: serve, id: "designed-cover", inputProps: { svg: burn.svg }, chromiumOptions, timeoutInMilliseconds });
       await renderStill({ composition: still, serveUrl: serve, output: designed, inputProps: { svg: burn.svg }, imageFormat: "jpeg", jpegQuality: 95, chromiumOptions, timeoutInMilliseconds, cancelSignal });
@@ -220,7 +222,7 @@ async function render(job) {
     // the set style's gate: a Reel that fails it is not handed back (a FinalCheck: it would fail the same way again)
     if (composition.props.plan) {
       const loop = Boolean(composition.props.plan?.cycle);
-      const result = enforce({ plan: composition.props.plan, file: video, cover: String(job.cover?.big ?? job.cover?.title ?? ""), repair: () => level(video, loop ? { exact: seconds } : {}) });
+      const result = enforce({ plan: composition.props.plan, file: video, cover: String(job.cover?.big ?? job.cover?.title ?? ""), loop: filmLoop, repair: () => level(video, loop ? { exact: seconds } : {}) });
       step(result?.ok ? "gate passed" : "gate reported");
     }
     for (const [kind, file, type] of [
