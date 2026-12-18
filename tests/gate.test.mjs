@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MIDDLE, MIN_TEXT, ZONES, dotBeside, fileChecks, planChecks, verdict, wordsOf } from "../gate.mjs";
+import { MIDDLE, MIN_TEXT, ZONES, dotBeside, fileChecks, likeness, planChecks, verdict, wordsOf } from "../gate.mjs";
 import { FinalCheck } from "../finish.mjs";
 import { enforce } from "../gate.mjs";
 
@@ -170,6 +170,31 @@ test("the measured checks: a still picture fails, a moving one that loops passes
   assert.equal(m.find((c) => c.id === "still").ok, true);
   assert.equal(m.find((c) => c.id === "loop").ok, true, m.find((c) => c.id === "loop").detail);
   assert.match(m.find((c) => c.id === "loudness").detail, /LUFS, true peak/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a designed cover burned over the first frames does not fail «loop»: the film's own figure, read before the burn, is judged", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bidar-gate-cover-"));
+  const ff = (...a) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a]);
+  // the same bar that runs right and comes back: the film ends where it began
+  const film = path.join(dir, "film.mp4");
+  ff("-f", "lavfi", "-i", "color=c=0x0a1433:s=270x480:d=6:r=30", "-f", "lavfi", "-i", "color=c=0x17d4a4:s=60x60:d=6:r=30", "-f", "lavfi", "-i", "sine=frequency=220:duration=6", "-filter_complex", "[0:v][1:v]overlay=x='105+90*sin(2*PI*t/6)':y=210[v]", "-map", "[v]", "-map", "2:a", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", film);
+  const before = likeness(film, 0, "last");
+  assert.ok(before >= 0.9, `the film loops: ${before}`);
+  // a cover of another picture over its first 15 frames, as burn.mjs lays it
+  const burned = path.join(dir, "burned.mp4");
+  ff("-i", film, "-f", "lavfi", "-i", "testsrc2=s=270x480:d=1:r=30", "-filter_complex", "[0:v][1:v]overlay=0:0:enable='lt(t\\,0.4833)':eof_action=repeat,format=yuv420p[v]", "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "copy", burned);
+  const blind = fileChecks(burned).find((c) => c.id === "loop");
+  assert.equal(blind.ok, false, "measured on the burned file, the cover is taken for the first frame");
+  const told = fileChecks(burned, null, { loop: before }).find((c) => c.id === "loop");
+  assert.equal(told.ok, true, told.detail);
+  assert.match(told.detail, /before the cover was burned in/);
+  // a film that does not loop still fails, cover or no cover
+  assert.equal(fileChecks(burned, null, { loop: 0.42 }).find((c) => c.id === "loop").ok, false);
+  // the worker reads the figure before it burns, and hands it to the gate
+  const worker = fs.readFileSync(new URL("../worker.mjs", import.meta.url), "utf8");
+  assert.ok(worker.indexOf('likeness(video, 0, "last")') > 0 && worker.indexOf('likeness(video, 0, "last")') < worker.indexOf("burnCover(video, designed, burn.frames)"));
+  assert.match(worker, /loop: filmLoop/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
