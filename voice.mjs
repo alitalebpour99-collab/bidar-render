@@ -44,7 +44,7 @@ function silences(file) {
  * place. Returns the moved alignment and the take's new length, or null when
  * nothing was done.
  */
-export function tighten(file, alignment, target, keepPause = KEEP_PAUSE) {
+export function tighten(file, alignment, target, keepPause = KEEP_PAUSE, [minTempo, maxTempo] = [MIN_TEMPO, MAX_TEMPO]) {
   if (!alignment?.characters?.length || !hasFfmpeg()) return null;
   const { length, quiet } = silences(file);
   if (!length) return null;
@@ -54,7 +54,7 @@ export function tighten(file, alignment, target, keepPause = KEEP_PAUSE) {
     .filter(([a, b]) => b - a > 0.03);
   const removed = cuts.reduce((s, [a, b]) => s + (b - a), 0);
   const tight = length - removed;
-  const tempo = target ? Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, tight / target)) : 1;
+  const tempo = target ? Math.min(maxTempo, Math.max(minTempo, tight / target)) : 1;
   if (!cuts.length && tempo === 1) return null;
   const keep = [];
   let at = 0;
@@ -86,6 +86,29 @@ export function tighten(file, alignment, target, keepPause = KEEP_PAUSE) {
   return { alignment: moved, seconds: ends[ends.length - 1], tempo, removed, before: length };
 }
 
+/** A line's own tempo range, kept within 0.9–1.3; null → the default. */
+export function tempoRange(t) {
+  if (!Array.isArray(t) || t.length !== 2) return [MIN_TEMPO, MAX_TEMPO];
+  const [a, b] = t.map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) return [MIN_TEMPO, MAX_TEMPO];
+  return [Math.max(0.9, Math.min(1.3, a)), Math.max(0.9, Math.min(1.3, b))];
+}
+const isWav = (file) => {
+  const fd = fs.openSync(file, "r");
+  try {
+    const b = Buffer.alloc(4);
+    fs.readSync(fd, b, 0, 4, 0);
+    return b.toString("latin1") === "RIFF";
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+const toMp3 = (file) => {
+  const tmp = file.replace(/\.mp3$/, ".enc.mp3");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", file, "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", tmp]);
+  fs.renameSync(tmp, file);
+};
+
 /**
  * Writes the lines' MP3s into the public folder, named after the Reel, and
  * returns them as the composition takes them in: file, cue, length in frames,
@@ -103,8 +126,13 @@ export function voiceFiles(lines, publicDir, name, { fps = 30, baseDir = ".", fo
     const ends = line.alignment?.character_end_times_seconds ?? [];
     let seconds = Number(line.seconds) || (ends.length ? ends[ends.length - 1] : 0);
     let alignment = line.alignment ?? null;
-    // one take for the whole Reel is tightened toward its series' length; separate lines only lose their long pauses
-    const t = tighten(out, alignment, one ? (VOICE_TARGET[format] ?? 0) : 0, KEEP_PAUSES[format] ?? KEEP_PAUSE);
+    // one take for the whole Reel is tightened toward its series' length; separate lines only lose their long pauses.
+    // A line may bring its own tempo range (the site's Gemini narrator until 1 Jan 2027 reads at a natural pace:
+    // [1, 1.12]); without one, Shahram's [MIN_TEMPO, MAX_TEMPO]
+    const range = tempoRange(line.tempo);
+    const t = tighten(out, alignment, one ? (VOICE_TARGET[format] ?? 0) : 0, KEEP_PAUSES[format] ?? KEEP_PAUSE, range);
+    // a take that came as WAV (Gemini) and was not tightened is still made an MP3, as every take is
+    if (!t && isWav(out) && hasFfmpeg()) toMp3(out);
     if (t) {
       alignment = t.alignment;
       seconds = t.seconds;
