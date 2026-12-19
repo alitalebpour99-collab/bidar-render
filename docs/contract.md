@@ -98,6 +98,12 @@ type VoiceLine = {
     character_start_times_seconds: number[];
     character_end_times_seconds: number[];
   };
+  // Until 1 Jan 2027 (owner, 19 Dec 2026: Google instead of ElevenLabs) the site's
+  // narrator is Gemini TTS «Algieba»: `b64` is then a 24 kHz mono WAV (re-encoded to
+  // MP3 here), the alignment is built by the site from the take's pauses, and
+  // `tempo` gives the range the take may be sped by ([1, 1.12]; default for
+  // Shahram [1.12, 1.22]).
+  tempo?: [number, number];
 };
 ```
 
