@@ -268,6 +268,8 @@ export function planFrontier(p: FrontierSite, tl: Timeline, opts: { badge: boole
   const todayB = beat(tl, "today");
   const objects: Obj[] = [];
   const frames = p.frames;
+  // a slab is in before the one in its place has gone: with 2 frames between them the swap left a moment with nothing to read
+  const IN = 7;
   const first = beat(tl, frames[0].id);
 
   // the map board, from the first frame to the last; under it the slab of the hook, then of each period
@@ -283,7 +285,7 @@ export function planFrontier(p: FrontierSite, tl: Timeline, opts: { badge: boole
   const hookText = noDot(p.hook?.text ?? "");
   const hook = slab("hook", { top: slabTop, z: Z0 - 10 }, 0, T + 60, fit({ text: hookText, width: INNER, maxLines: 2, size: 96, min: 72, weight: 900 }).lines, {
     enter: "none",
-    states: [{ at: first.from - 4, dz: 1800, dy: -80, dim: 1 }, { at: T - 34, dz: 0, dy: 0, dim: 0 }],
+    states: [{ at: first.from - 1, dz: 1800, dy: -80, dim: 1 }, { at: T - 34, dz: 0, dy: 0, dim: 0 }],
   });
   objects.push(hook);
 
@@ -303,13 +305,13 @@ export function planFrontier(p: FrontierSite, tl: Timeline, opts: { badge: boole
     const name = fitOne(noDot(f.name), INNER - 120, 92, 900, 64);
     const years = fitOne(noDot(f.years), INNER, 58, 700, TEXT);
     const when = f.when ? [{ ...fitOne(noDot(f.when), INNER, 50, 700, TEXT), color: "#ffd23f" }] : [];
-    const s1 = slab(`period${i + 1}`, { top: slabTop, z: Z0 - 10 }, Math.max(1, b.from - 2), (ext ? ext.from : leave) + 6, [name, { ...years, color: "#cdd6f4" }, ...when], { enter: "pop", states: [{ at: b.from, glow: 0.7 }] });
+    const s1 = slab(`period${i + 1}`, { top: slabTop, z: Z0 - 10 }, Math.max(1, b.from - IN), (ext ? ext.from : leave) + 6, [name, { ...years, color: "#cdd6f4" }, ...when], { enter: "pop", states: [{ at: b.from, glow: 0.7 }] });
     objects.push(s1);
     if (ext) {
       // the episode's period, held: its reach in the atlas's words, and its short-lived peak in coral
       const body = fit({ text: noDot(f.line ?? ""), width: INNER, maxLines: 3, size: 56, min: ANSWER, weight: 700 }).lines.map((l) => ({ ...l, role: "answer" as const }));
       const peak = f.peakLabel ? fit({ text: noDot(f.peakLabel), width: INNER, maxLines: 1, size: 50, min: TEXT, weight: 800 }).lines.map((l) => ({ ...l, color: "#ff8a65" })) : [];
-      objects.push(slab(`reach${i + 1}`, { top: slabTop, z: Z0 - 10 }, ext.from - 2, leave + 6, [...body, ...peak], { enter: "rise", claim: true }));
+      objects.push(slab(`reach${i + 1}`, { top: slabTop, z: Z0 - 10 }, ext.from - IN, leave + 6, [...body, ...peak], { enter: "rise", claim: true }));
       shots.push({ at: ext.from - 2, pose: orbit(at(0), BASE - 10, i % 2 ? -5 : 5, -26), move: "glide", push: 8, sway: 0.7, why: `${f.id}: its reach` });
       punches.push({ at: ext.from + 4, depth: 16, why: `${f.id} reach` });
     }
@@ -327,7 +329,7 @@ export function planFrontier(p: FrontierSite, tl: Timeline, opts: { badge: boole
 
   // today: the border drawn in gold, its label, the stamp قطعی
   const todayName = fitOne(noDot(p.today.label), INNER, 96, 900, 64);
-  objects.push(slab("today", { top: slabTop, z: Z0 - 10 }, todayB.from - 2, end.from + 6, [{ ...todayName, color: "#e8c56a" }], { enter: "pop", states: [{ at: todayB.from, glow: 0.8, accent: "gold" }] }));
+  objects.push(slab("today", { top: slabTop, z: Z0 - 10 }, todayB.from - IN, end.from + 6, [{ ...todayName, color: "#e8c56a" }], { enter: "pop", states: [{ at: todayB.from, glow: 0.8, accent: "gold" }] }));
   const ts = stampObj("stampToday", p.today.stamp, [SX + 205, slabTop - 40, Z0 - 60], todayB.from + 8, end.from + 4, 64, -7);
   objects.push(ts);
   stamps.push({ id: ts.id, word: p.today.stamp });
