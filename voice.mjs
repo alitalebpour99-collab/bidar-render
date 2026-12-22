@@ -15,6 +15,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { onsets, realign } from "./sync.mjs";
 
 /** How long the narration of a Reel should run, at most (seconds); the Reel adds its close of about 3 s. */
 export const VOICE_TARGET = { borders: 36, myth: 32, word: 36, quote: 0, figure: 34, quiz: 16, flag: 33, treaty: 34, city: 34, truefalse: 21, five: 30, sweep: 46, belief: 24, frontier: 23 };
@@ -138,7 +139,15 @@ export function voiceFiles(lines, publicDir, name, { fps = 30, baseDir = ".", fo
       seconds = t.seconds;
       console.log(`voice ${i}: ${t.before.toFixed(1)} s → ${seconds.toFixed(1)} s (pauses −${t.removed.toFixed(1)} s, tempo ×${t.tempo.toFixed(2)})`);
     }
-    return { file, cue: line.cue ?? "all", frames: Math.ceil(seconds * fps), text: line.text, alignment };
+    // sync-1222: the one take's timing measured on the final take (sync.mjs), never the site's estimate
+    let units;
+    if (one && alignment?.characters?.length && hasFfmpeg()) {
+      const r = realign(alignment, onsets(out));
+      units = r?.units ?? [];
+      if (r) alignment = r.alignment;
+      console.log(`voice ${i}: ${units.filter((u) => u.measured !== null).length} of ${units.length} sentences measured on the take`);
+    }
+    return { file, cue: line.cue ?? "all", frames: Math.ceil(seconds * fps), text: line.text, alignment, ...(units ? { units } : {}) };
   });
 }
 
