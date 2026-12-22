@@ -18,7 +18,8 @@ import { bundle } from "@remotion/bundler";
 import { makeCancelSignal, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { finish, level } from "./finish.mjs";
 import { burnCover, coverToBurn } from "./burn.mjs";
-import { enforce, likeness, preflight } from "./gate.mjs";
+import { enforce, likeness, preflight, syncPreflight } from "./gate.mjs";
+import { enforceFresh, remember } from "./fresh.mjs";
 import { bookVoice, dropVoice, duckOf, voiceFiles } from "./voice.mjs";
 import { hasBed, score } from "./music.mjs";
 
@@ -123,6 +124,13 @@ async function renderPictures(job, serve, t0) {
     for (const [i, file] of files.entries()) await call(`?id=${job.id}&file=slide${i + 1}`, { method: "POST", headers: { "content-type": "image/jpeg" }, body: fs.readFileSync(file) });
     await call(`?id=${job.id}&file=cover`, { method: "POST", headers: { "content-type": "image/jpeg" }, body: fs.readFileSync(files[0]) });
     await call(`?id=${job.id}&done=1`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pictures: files.length }) });
+    if (fresh?.sig) {
+      try {
+        remember(fresh.sig);
+      } catch (err) {
+        console.log(`Reel ${job.id}: its signature could not be kept (${err instanceof Error ? err.message : err})`);
+      }
+    }
     state.rendered += 1;
     console.log(`post ${job.id} (cards): ${files.length} pictures, rendered and handed back in ${Math.round((Date.now() - t0) / 1000)} s`);
     return true;
@@ -195,6 +203,8 @@ async function render(job) {
       preflight({ plan: composition.props.plan, cover: String(job.cover?.big ?? job.cover?.title ?? "") });
       step("preflight passed");
     }
+    // sync-1222: every card within ±0.3 s of its word, measured on the final take (sync.mjs); refused before drawing
+    if (composition.props.tl) syncPreflight({ beats: composition.props.beats, tl: composition.props.tl, voiceIn, format: job.format });
     let tenth = 0;
     const onProgress = ({ renderedFrames }) => {
       const now = Math.floor((renderedFrames / composition.durationInFrames) * 10);
@@ -225,6 +235,8 @@ async function render(job) {
       const result = enforce({ plan: composition.props.plan, file: video, cover: String(job.cover?.big ?? job.cover?.title ?? ""), loop: filmLoop, repair: () => level(video, loop ? { exact: seconds } : {}) });
       step(result?.ok ? "gate passed" : "gate reported");
     }
+    // fresh-1222: not the same opening or the same run of beats as an earlier Reel (fresh.mjs); a Story repeats its Reel by design
+    const fresh = job.name.startsWith("story") ? null : enforceFresh({ id: job.id, format: job.format, file: video, beats: composition.props.beats });
     for (const [kind, file, type] of [
       ["video", video, "video/mp4"],
       ["cover", cover, "image/jpeg"],

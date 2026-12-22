@@ -35,6 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { FinalCheck, TARGET, loudness } from "./finish.mjs";
 import { badgeCueCheck } from "./src/set/badge-sound.js";
+import { beatCues, filmTime, syncCheck } from "./sync.mjs";
 
 const FPS = 30;
 const W = 1080;
@@ -345,6 +346,31 @@ export function verdict(result) {
  * for good without the render (minutes of a headless Chrome on the shared server). Throws a FinalCheck when it
  * fails and the switch is on; the same Persian verdict as the whole gate.
  */
+/**
+ * sync-1222: before the render, every beat's card against its word as measured on the final take (sync.mjs): from
+ * 0.3 s before to 0.3 s after, or the Reel is refused. A word that could not be measured refuses it too. A Reel told
+ * in one take per beat starts each beat with its own file (nothing to drift); a Reel without a voice has nothing to
+ * keep in step; a book Reel is timed by the book's own words file.
+ */
+export function syncPreflight({ beats, tl, voiceIn, format = "", mode = process.env.BIDAR_GATE ?? "on", log = console.log }) {
+  if (mode === "off") return null;
+  const one = (voiceIn ?? []).find((l) => l.cue === "all" && l.alignment?.characters?.length);
+  let result;
+  if (format === "book" || !one) result = { id: "sync", ok: true, detail: format === "book" ? "a book reading: its own words file" : (voiceIn ?? []).length ? "one take per beat" : "no voice" };
+  else if (!one.units) result = { id: "sync", ok: false, detail: "the take could not be measured (no ffmpeg or no pause found)" };
+  else {
+    const text = one.text && one.text === one.alignment.characters.join("") ? one.text : one.alignment.characters.join("");
+    result = syncCheck({ cues: beatCues(beats ?? [], tl, text), units: one.units, toFilm: (t) => filmTime(tl.voice, t) });
+  }
+  log(`sync ${result.ok ? "passed" : "FAIL"}: ${result.detail}`);
+  if (!result.ok && mode !== "warn") {
+    const e = new FinalCheck(`این ویدیو از بازبینیِ پیش از ارسال رد شد: تصویر و صدا هم‌گام نیستند (${result.detail}).`);
+    e.stage = "plan";
+    throw e;
+  }
+  return result;
+}
+
 export function preflight({ plan, cover, mode = process.env.BIDAR_GATE ?? "on", log = console.log }) {
   if (mode === "off" || !plan) return null;
   const checks = planChecks(plan, cover);
