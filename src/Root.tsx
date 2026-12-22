@@ -41,7 +41,8 @@ import { timeline } from "./timeline";
 import { adapt } from "./adapt";
 import { Hall } from "./set/Hall";
 import { CoverSet, coverWords } from "./set/CoverSet";
-import { HOLD_CAP, isSetFormat, planOf, type SetFormat } from "./set/plans";
+import { HOLD_CAP, LENGTH, isSetFormat, planOf, type SetFormat } from "./set/plans";
+import { shorterHolds } from "./set/holds";
 import { fit, ready } from "./set/fit";
 import { badgeRoom } from "./set/badge-sound";
 import type { Plan } from "./set/space";
@@ -78,10 +79,14 @@ const styled = (format: SetFormat) => async ({ props: given }: { props: Base & S
   if (given.style === "classic" && !SET_ONLY.has(format)) return timed({ props: given });
   const props = (SET_ONLY.has(format) ? given : adapt<ReelProps>(given as never)) as unknown as Base & Switches & { count?: number };
   const last = props.beats.length - 1;
-  const beats = props.beats.map((b, i) => (i > 0 && i < last && !b.say.trim() && b.min ? { ...b, min: Math.min(b.min, HOLD_CAP[format]) } : b));
+  const capped = props.beats.map((b, i) => (i > 0 && i < last && !b.say.trim() && b.min ? { ...b, min: Math.min(b.min, HOLD_CAP[format]) } : b));
   const count = format === "quiz" ? Math.min(Number(props.count) || HOLD_CAP.quiz, HOLD_CAP.quiz) : props.count;
   // the badge comes in a pause of the narration (owner 2026-11-17): a breath in the close when it has none
-  const tl = given.badge !== false ? badgeRoom(timeline(beats, props.voiceIn), format) : timeline(beats, props.voiceIn);
+  const clock = (b: typeof capped) => (given.badge !== false ? badgeRoom(timeline(b, props.voiceIn), format) : timeline(b, props.voiceIn));
+  // a take that runs long takes its time back from the silent holds (set/holds.ts); a quiz's countdown is the viewer's own
+  const over = clock(capped).total / frame.fps - LENGTH[format][1];
+  const beats = format === "quiz" || over <= 0 ? capped : shorterHolds(capped, over + 0.1);
+  const tl = clock(beats);
   await ready();
   const plan = planOf(format, { ...props, beats, count }, tl, { badge: given.badge !== false });
   return { durationInFrames: tl.total, props: { ...props, beats, count, tl, plan } };
